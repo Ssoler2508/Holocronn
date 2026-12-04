@@ -1,0 +1,114 @@
+# Instrucciones para OpenCode — Holocrón Galáctico (versión final)
+
+Contexto: el trabajo anterior se perdió por un apagón. Hay que rehacerlo **rápido y sin perder progreso otra vez**. Responde y escribe todo en **español**.
+
+## Qué hay que entregar
+
+1. **Código** del proyecto `ProyectoFinal` (paquete `com.santiago.proyectofinal`, descomprimido en la carpeta donde estás trabajando): corregido para cumplir el enunciado y la rúbrica.
+2. **`INVESTIGACION.md`** (6 temas).
+3. **`README.md`** (incluye "Contrato de la API").
+4. **`EvidenciasAPI.docx`** (Word con las evidencias de SWAPI).
+5. **`SUSTENTACION.md`** (guía para que el usuario defienda el código).
+
+## Insumos (léelos antes de tocar nada)
+
+- `_fuente/Taller_Final_Investigacion_Holocron.md`: el enunciado. **Es la fuente de verdad**: arquitectura, rúbrica (sección 9), lista de verificación (sección 10) y preguntas de sustentación (sección 12).
+- `_fuente/EvidenciasAPI.docx`: 7 capturas con observaciones de SWAPI (`people/`, `?page=9`, `?search=sky`, `?search=xyz`, `people/1/`, `people/17/`, `films/`).
+- El código del proyecto (ya auditado, ver Fase 1). Su `README.md` solo tiene una línea: hay que escribirlo completo. No existen `INVESTIGACION.md`, capturas ni Word en el código.
+
+## Regla anti-pérdida (hazla primero)
+
+1. Si la carpeta no es un repo Git, haz `git init`. Trabaja en una ruta estable (no en `%TEMP%`).
+2. Crea `PROGRESO.md` en la raíz con una lista de fases y marca cada una al terminar. **Si al arrancar ya existe `PROGRESO.md`, continúa desde la primera fase sin marcar.**
+3. Haz **commit al terminar cada fase** (`Parte N: ...`). Nada de acumular horas de trabajo sin commit.
+4. Si la carpeta no está en un repo, `git init` y commit inicial **antes** de modificar nada (así queda el original para comparar).
+
+## Reglas para el código
+
+- Kotlin + Compose + Material 3 + MVVM. **Sin Room ni persistencia.**
+- Cero `!!`. Ningún ViewModel expone `MutableStateFlow` (solo `StateFlow` con `asStateFlow()`).
+- Ningún Composable llama a Retrofit/Repository, hace `try/catch` de red ni ordena datos.
+- Ningún archivo de `data/` importa algo de `ui/`. `aMensajeUsuario()` vive en `ui/`.
+- Id del personaje desde la URL (`idDesdeUrl()`), nunca por posición.
+- `BASE_URL = "https://swapi.dev/api/"` en un solo lugar (`RetrofitClient.kt`).
+- `CancellationException` se relanza siempre.
+- Solo se navega con el id (`detalle/{id}`, `NavType.IntType`).
+- `Log` con tag `"Holocron"`: `GET people/?page=N`, `GET people/{id}/`, `Detalle {id} en {ms} ms`.
+- No cambies versiones de AGP/Kotlin/Compose BOM ni el paquete `com.santiago.proyectofinal`.
+
+## Fase 1 — Corregir el código (ya está auditado; esto es lo que falla)
+
+El proyecto compila en estructura y la arquitectura base es razonable, pero tiene fallos que la rúbrica penaliza o que el enunciado no permite. Corrígelos **todos**, en este orden (primero lo que resta puntos):
+
+**A. Penalizaciones y datos falsos**
+1. `ui/personajes/PersonajesViewModel.kt` ~línea 136: `buscar(ultimaConsulta!!)` usa `!!` (−2). Reemplázalo con `ultimaConsulta?.let { buscar(it) }` o equivalente sin `!!`. Después `grep -rn '!!' app/src` debe dar cero resultados.
+2. `data/repository/StarWarsRepository.kt`, `obtenerPersonajes`: en la página 1 **inyecta un personaje falso** (`Personaje(id = 17, nombre = "Registro Clasificado 17", ...)`) para provocar un 404. **Elimínalo por completo**: es dato inventado y rompe "Cargar más", la búsqueda y la paginación. El caso 404 (E4) se prueba solo en una rama temporal, nunca en el código entregado.
+3. `StarWarsRepository.obtenerDetalle`: los `async` del planeta y de cada película tienen `try/catch` que devuelven `""` y **ocultan los errores**. Quita esos `try/catch`: las 5 peticiones deben ir en `coroutineScope { async ... awaitAll() }` y, si una falla, el error debe llegar como `Result.failure` (así se responde la pregunta 5 de sustentación). El único `try/catch` es el de `safeCall` (que ya relanza `CancellationException`).
+
+**B. Comportamiento exigido por el enunciado**
+4. `PersonajesViewModel`:
+   - `cargarMas()`: concatena con `.distinctBy { it.id }`, guarda su `Job`, usa `ensureActive()` antes de escribir el estado y no pisa una búsqueda nueva con una respuesta vieja.
+   - `buscar()`: cancela la petición anterior y usa `ensureActive()` antes de emitir.
+   - `reintentar()`: si el estado es `Error` repite la última operación (lista o búsqueda); si es `Success` con `errorPaginacion != null`, llama `cargarMas()` (hoy solo recarga la primera página).
+5. Mueve cada `UiState` a su archivo (estructura obligatoria 4.5): `ui/personajes/PersonajesUiState.kt`, `ui/detalle/DetalleUiState.kt`, `ui/peliculas/PeliculasUiState.kt` (hoy están dentro de los ViewModels).
+6. Cambia las `Factory` a `viewModelFactory { initializer { ... } }` como pide el enunciado (quita `@Suppress("UNCHECKED_CAST")`).
+7. **Detalle por `SavedStateHandle` (bonus D, +15):** `DetalleViewModel(repository, savedStateHandle)` lee `id` del handle y carga en `init`; la `Factory` usa `createSavedStateHandle()`; en `HolocronNavHost` obtén el ViewModel con `viewModel(viewModelStoreOwner = backStackEntry, factory = DetalleViewModel.Factory)` y quita el `LaunchedEffect(personajeId)` de `DetalleScreen`, el parámetro `personajeId` y el `?: 1` de la ruta. `reintentar()` solo recarga si el estado es `Error`. Agrega la dependencia `androidx.lifecycle:lifecycle-viewmodel-savedstate` con la misma versión que las demás de lifecycle.
+8. Dependencias: hoy hay `lifecycle-viewmodel-ktx/compose/runtime-compose:2.7.0` mezcladas con `lifecycle-runtime-ktx:2.11.0` del catálogo. El enunciado exige **la misma versión en todas las `androidx.lifecycle`**: alinea todas (usa 2.11.0, la del catálogo) y mueve las dependencias sueltas al `libs.versions.toml`. Verifica que compila.
+
+**C. Capa de datos y limpieza**
+9. DTOs: propiedades en camelCase con `@SerializedName` (`birthYear`, `episodeId`, `releaseDate`); actualiza los mappers.
+10. Mappers: "unknown"/"n/a"/vacío → **`null`** (hoy devuelven `""`). Cambia `genero`, `anioNacimiento` y `planetaNatal` a `String?` en los modelos; la UI muestra "Desconocido" con `?: "Desconocido"` (solo en la UI). `aDoubleONull` con `trim()` y quitando comas. Ajusta `PersonajesScreen`, `DetalleScreen` (hoy usan `isBlank()`).
+11. Verifica en `PeliculasScreen` que cada tarjeta muestra episodio+título, director **y fecha de estreno** (hoy solo se confirmaron episodio y director); añádela si falta. Verifica "Volver" en todas menos Home y `@Preview` de `LoadingView`/`ErrorView`/`EmptyView`.
+12. Tests: reemplaza `Phase1Test.kt` por `StarWarsMappersTest.kt` (ids `1` y `10`, `"1,358"` → `1358.0`, `"unknown"`/`"n/a"` → `null`, `toDetalle` normaliza todo a `null`, películas ordenadas por episodio si puedes probarlo sin red). Borra `ExampleUnitTest`/`ExampleInstrumentedTest` si son los de plantilla.
+13. `README.md` actual (una línea) se reescribe en la Fase 4.
+
+**D. Verificación**
+- `.\gradlew.bat :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` (el daemon pide JDK 25 según `gradle/gradle-daemon-jvm.properties`; si no está, dime exactamente qué falta o qué versión ajustar).
+- `grep -rn '!!' app/src` = 0; `grep -rn MutableStateFlow app/src/main` solo en `private val _uiState`; `grep -rn "import .*\.ui\." app/src/main/java/com/santiago/proyectofinal/data` = 0; `git grep -n "17"` no debe dejar rastro del personaje falso.
+- Repasa la lista de verificación de la sección 10 del enunciado.
+
+**Checkpoint 1:** compila, tests pasan, lista de verificación ✔. Commit: `Parte 1: codigo corregido`.
+
+---
+
+## Fase 2 — `EvidenciasAPI.docx` y datos de la API
+
+1. Extrae las imágenes del docx (`pandoc --extract-media` o `unzip "word/media/*"`). Orden de aparición: `image1` `people/` · `image2` `?page=9` · `image3` `?search=sky` · `image4` `?search=xyz` · `image5` `people/1/` · `image6` `people/17/` · `image7` `films/`.
+2. Cópialas a `screenshots/` con nombre claro; son obligatorias `api-404.png` (image6) y `api-busqueda-vacia.png` (image4).
+3. Verifica en vivo (curl / `Invoke-RestMethod`) lo que vas a afirmar: `count` = 82 en páginas de 10, `next` de `page=9` es `null` con 2 resultados, `people/17/` → HTTP 404, `?search=xyz` → 200 con `count:0`, orden de `films/` = episodios 4,5,6,1,2,3. Si swapi.dev no responde, verifica contra `https://swapi.py4e.com/api/` y dilo.
+4. **Word de evidencias:** deja en la raíz `EvidenciasAPI.docx`. Si el original ya sirve, cópialo tal cual; si necesita arreglos (títulos por endpoint, imágenes mal ubicadas, una observación imprecisa), regenéralo con `python-docx` conservando las 7 capturas y sus observaciones, con un título por evidencia (URL consultada, código HTTP, qué muestra). Añade al final una tabla "Hallazgos → decisión de diseño" (texto como número, ids no consecutivos, `next` para paginar, orden de películas). Verifica que abre (`python -c "import docx; docx.Document('EvidenciasAPI.docx')"`).
+
+**Checkpoint 2:** docx válido, 2 capturas obligatorias en `screenshots/`. Commit: `Parte 2: evidencias API`.
+
+## Fase 3 — `INVESTIGACION.md`
+
+6 temas, cada uno con **todas** las preguntas del enunciado respondidas **con palabras propias**, **máximo 250 palabras** (cuéntalas con un script) y una sección `### Fuentes` con al menos una URL oficial (developer.android.com, kotlinlang.org, square.github.io/retrofit). Abre cada fuente y confirma que respalda lo que afirmas. Conecta cada tema con **clases y archivos reales del código** (p. ej. `StarWarsRepository.safeCall`, `PersonajesUiState`, `DetalleViewModel`).
+
+Temas: 1 Arquitectura de Google (con diagrama de capas) · 2 MVVM y UDF · 3 Repository/DTO/Mapper (ejemplo `mass`: `"77"`, `"unknown"`, `"1,358"`) · 4 Estados de UI (lista de todos los estados de la pantalla de personajes) · 5 Coroutines (estimación: 6 peticiones en secuencia ≈ 1.800 ms; tras el personaje, 5 en paralelo ≈ 600 ms con 300 ms por petición) · 6 Manejo de errores (`IOException` vs `HttpException`; los 3 mensajes de usuario).
+
+**Checkpoint 3:** 6 temas completos, ≤250 palabras c/u, fuente oficial en cada uno. Commit: `Parte 3: investigacion`.
+
+## Fase 4 — `README.md` y `SUSTENTACION.md`
+
+**README.md** (basado en el código real y en el docx): descripción; cómo abrir/compilar (comando de Gradle, versión de JDK/SDK realmente requerida); arquitectura (capas, flujo UDF, inyección manual con `AppContainer`); **Contrato de la API** con:
+- tabla de campos de `people` (campo | tipo y ejemplo en el JSON | tipo en el modelo; `mass` → `Double?`),
+- qué devuelve `page=9` en `next` y qué implica para "Cargar más",
+- HTTP de `people/17/` y conclusión sobre los ids,
+- orden de `films/` y orden mostrado;
+
+más la API usada (swapi.dev y cómo cambiar al espejo con una sola línea), referencia al `EvidenciasAPI.docx` con las capturas `api-404.png` y `api-busqueda-vacia.png`, y enlaces a los demás `.md`. No pongas secciones de capturas de la app ni de video que no existan.
+
+**SUSTENTACION.md:** responde las 7 preguntas de la sección 12 del enunciado con archivo y línea **del código resultante**, en lenguaje simple y breve (cada respuesta debe poder decirse en voz alta en un minuto).
+
+**Checkpoint 4:** README y SUSTENTACION consistentes con el código (revisa que cada archivo/clase citada existe). Commit: `Parte 4: README y sustentacion`.
+
+## Fase 5 — Solo si el usuario lo pide: pruebas y video
+
+No la ejecutes salvo que el usuario diga "hazlo": E1–E6 en emulador con `adb` y `ANALISIS.md`, capturas de la app y video ≤3 min. Si la haces: números solo de logcat real, sin inventar nada.
+
+## Reporte final (obligatorio y corto)
+
+1. Resultado de compilación, tests y lint.
+2. Lista de verificación (sección 10) con ✔/✘ y evidencia (comando o archivo:línea).
+3. Qué archivos del código base cambiaste y por qué (resumen).
+4. Qué quedó pendiente y el motivo exacto.
