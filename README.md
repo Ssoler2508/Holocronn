@@ -39,37 +39,37 @@ Las capturas siguientes corresponden a las respuestas observadas en SWAPI:
 
 <details>
 <summary>Consulta inicial: paginación y total de personas</summary>
-<img src="screenshots/people-paginacion-inicial.png" alt="Respuesta inicial de people: 82 registros y enlace a la página 2" width="900">
+<img src="ProyectoFinal/screenshots/people-paginacion-inicial.png" alt="Respuesta inicial de people: 82 registros y enlace a la página 2" width="900">
 </details>
 
 <details>
 <summary>Página 9: dos personas y fin de la paginación</summary>
-<img src="screenshots/people-ultima-pagina.png" alt="Respuesta de people en la página 9 con next nulo" width="900">
+<img src="ProyectoFinal/screenshots/people-ultima-pagina.png" alt="Respuesta de people en la página 9 con next nulo" width="900">
 </details>
 
 <details>
 <summary>Búsqueda sky: tres personajes encontrados</summary>
-<img src="screenshots/busqueda-sky.png" alt="Resultados de la búsqueda sky" width="900">
+<img src="ProyectoFinal/screenshots/busqueda-sky.png" alt="Resultados de la búsqueda sky" width="900">
 </details>
 
 <details>
 <summary>Búsqueda xyz: respuesta sin coincidencias</summary>
-<img src="screenshots/api-busqueda-vacia.png" alt="Respuesta vacía para la búsqueda xyz" width="900">
+<img src="ProyectoFinal/screenshots/api-busqueda-vacia.png" alt="Respuesta vacía para la búsqueda xyz" width="900">
 </details>
 
 <details>
 <summary>people/1: recurso Luke Skywalker</summary>
-<img src="screenshots/personaje-luke-id-1.png" alt="Respuesta del recurso people/1" width="900">
+<img src="ProyectoFinal/screenshots/personaje-luke-id-1.png" alt="Respuesta del recurso people/1" width="900">
 </details>
 
 <details>
 <summary>people/17: respuesta HTTP 404</summary>
-<img src="screenshots/api-404.png" alt="Error 404 al consultar people/17" width="900">
+<img src="ProyectoFinal/screenshots/api-404.png" alt="Error 404 al consultar people/17" width="900">
 </details>
 
 <details>
 <summary>Películas: orden recibido desde SWAPI</summary>
-<img src="screenshots/peliculas-orden-respuesta.png" alt="Lista de películas en orden de estreno" width="900">
+<img src="ProyectoFinal/screenshots/peliculas-orden-respuesta.png" alt="Lista de películas en orden de estreno" width="900">
 </details>
 
 ## Contrato de la API
